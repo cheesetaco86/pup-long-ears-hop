@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#253b44">
+<title>今晚，夾一顆月亮｜Pup Explains 玩具攤</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#263e43;background:#f8edda;font-family:"Nunito","Noto Sans TC",system-ui,sans-serif}main{width:min(100% - 28px,470px);margin:18px auto 36px}header{display:flex;justify-content:space-between;align-items:center;color:#52706c;font-size:.75rem;font-weight:800;letter-spacing:.1em}h1{font:900 clamp(26px,7vw,36px)/1.25 "Noto Serif TC",serif;margin:12px 0 6px}p{margin:6px 0 12px;line-height:1.55}.cab{background:#25444b;border:4px solid #25444b;border-radius:23px;box-shadow:0 6px 0 #c7ac8d;overflow:hidden}.scores{display:flex;justify-content:space-between;padding:10px 14px;font-size:14px;font-weight:750;color:#fff3ce}canvas{display:block;width:100%;height:auto;background:#fbe9c6;touch-action:manipulation;cursor:pointer}button,summary{font:inherit;cursor:pointer}button{border:0}button:focus-visible,summary:focus-visible,canvas:focus-visible{outline:4px solid #f39635;outline-offset:2px}.dock{padding:9px 12px 12px;color:#fff7e4}.line{font-size:14px;min-height:22px;margin:0 0 6px}#drop{width:100%;font-weight:900;color:#263e43;background:#ffd16f;border-radius:12px;padding:12px;font-size:18px;box-shadow:inset 0 -3px #dfa24c}#drop:disabled{background:#e9dcb9;color:#445857}.tools{display:flex;gap:7px;flex-wrap:wrap;margin-top:15px}.tools>*{background:#fff8e9;border:1px solid #b4b7a5;border-radius:20px;color:#324c4c;padding:7px 12px;font-size:13px;text-decoration:none}.tools button[aria-pressed=true]{background:#d4ebe0}details{margin-top:15px;border-top:1px solid #cbc2a9;padding-top:12px}summary{font-weight:750}details p{font-size:14px}label{display:inline-block;cursor:pointer}#upload{position:absolute;opacity:0;width:1px;height:1px}label:focus-within{outline:3px solid #d78032}.en{font-size:12px;color:#52685f}footer{margin-top:16px;color:#587066;font-size:12px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+</style>
+<main><header><span>PUP.EXPLAINS</span><span>MIDNIGHT ARCADE</span></header>
+<h1>今晚，夾一顆月亮</h1><p>布丁、黑貓、還有一顆打瞌睡的月亮。五枚代幣，你帶得走誰？</p>
+<section class="cab" aria-label="夜市夾娃娃機"><div class="scores"><span id="coins">代幣 5 / 5</span><span id="score">0 分</span><span id="best">最高 0</span></div>
+<canvas id="play" width="840" height="660" tabindex="0" aria-label="移動的娃娃輸送帶。按空白鍵、點畫面或按下爪。"></canvas>
+<div class="dock"><p class="line" id="note" aria-live="polite">娃娃往右走。等牠還差一點到爪子下方，就試著下爪。</p><button id="drop" type="button">下爪！ · DROP</button></div></section>
+<div class="tools"><button id="guide" type="button" aria-pressed="false">顯示出手線</button><label>換我的塗鴉 <input type="file" accept="image/png,image/jpeg,image/webp" id="upload"></label><button id="sound" type="button" aria-pressed="false">音效：關</button></div>
+<details><summary>想做一台自己的？</summary><p>畫一個正面角色，按「換我的塗鴉」。圖會套在布丁的位置，計分和夾中範圍照舊。透明背景 PNG 的線條最清楚，圖檔只在你的裝置上使用。</p><p>打開出手線，看第一枚代幣：娃娃每秒走 80 格，爪子下降要 0.45 秒，所以在中心前 36 格出手會剛好對準。第三枚開始，輸送帶會反向。關掉線，再挑戰一次。</p><p class="en" lang="en">Five drops. Catch a pudding, a cat or a sleepy moon. Switch on the guide to see when to drop. Upload a drawing to replace the pudding.</p></details>
+<footer>小狗知識室 · 夜市玩具攤</footer></main>
+<script>
+'use strict';
+const canvas=document.querySelector('#play'), ctx=canvas.getContext('2d');
+const el=id=>document.getElementById(id);
+const W=420,H=330,CENTER=210,LAND=.45,SPACING=120,LOOP=SPACING*4,LEFT=-30,TOL=23;
+const names=['焦糖布丁','黑糖貓','瞌睡月亮','草莓麻糬'];
+const prizes=[1,2,3,2], outline='#3b4746';
+let phase='ready',time=0,offset=0,playCount=0,score=0,combo=0,best=0,caught=-1,hidden=new Set(),lastResult='',showGuide=false,drawing=null,withSound=false,clock=null,context=null;
+try{best=Number(localStorage.getItem('pup-claw-best-v1'))||0}catch{}
+const mod=(n,m)=>((n%m)+m)%m;
+const speed=()=>[80,80,-80,-96,104][Math.min(playCount,4)];
+const at=i=>mod(i*SPACING+offset-LEFT,LOOP)+LEFT;
+function shape(color,stroke=true,w=2.2){if(color){ctx.fillStyle=color;ctx.fill()}if(stroke){ctx.strokeStyle=outline;ctx.lineWidth=w;ctx.stroke()}}
+function ellipse(x,y,rx,ry,color,line=false){ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);shape(color,line)}
+function line(points,color,w){ctx.beginPath();ctx.moveTo(...points[0]);for(const p of points.slice(1))ctx.lineTo(...p);ctx.strokeStyle=color;ctx.lineWidth=w;ctx.stroke()}
+function rr(x,y,w,h,r,color,stroke=false){ctx.beginPath();ctx.roundRect(x,y,w,h,r);shape(color,stroke)}
+function face(y,moon=false){for(const x of [-7,7]){if(moon){ctx.beginPath();ctx.arc(x,y-1,3,.15,Math.PI-.15);shape(null,true,1.7)}else{ellipse(x,y,1.8,2.8,outline)}}ellipse(-12,y+4,3.6,1.8,'#f4a299');ellipse(12,y+4,3.6,1.8,'#f4a299');ctx.beginPath();ctx.arc(0,y+3,2.5,.2,Math.PI-.2);shape(null,true,1.4)}
+function star(x,y,r,color){ctx.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,l=i%2?r*.43:r;const p=[x+l*Math.cos(a),y+l*Math.sin(a)];if(!i)ctx.moveTo(...p);else ctx.lineTo(...p)}ctx.closePath();shape(color,false)}
+function plush(i,x,y,scale=1,angle=0){
+ ctx.save();ctx.translate(x,y);ctx.rotate(angle);ctx.scale(scale,scale);ctx.lineJoin='round';ctx.lineCap='round';
+ if(i===0&&drawing){const ratio=Math.min(55/drawing.width,53/drawing.height);ctx.drawImage(drawing,-drawing.width*ratio/2,-drawing.height*ratio/2,drawing.width*ratio,drawing.height*ratio)}
+ else if(i===0){ctx.beginPath();ctx.moveTo(-16,-18);ctx.bezierCurveTo(-13,-25,13,-25,17,-17);ctx.lineTo(24,12);ctx.bezierCurveTo(29,26,-30,26,-23,11);ctx.closePath();shape('#ffcf70',true);ctx.beginPath();ctx.moveTo(-16,-18);ctx.bezierCurveTo(-14,-25,13,-25,17,-17);ctx.lineTo(19,-9);ctx.quadraticCurveTo(13,-4,11,-10);ctx.quadraticCurveTo(8,-16,5,-10);ctx.quadraticCurveTo(0,-5,-2,-11);ctx.quadraticCurveTo(-8,-15,-15,-10);ctx.closePath();shape('#bc7149');face(2)}
+ else if(i===1){ctx.beginPath();ctx.moveTo(-23,8);ctx.quadraticCurveTo(-25,-5,-20,-10);ctx.lineTo(-20,-26);ctx.quadraticCurveTo(-18,-30,-6,-19);ctx.quadraticCurveTo(0,-22,8,-18);ctx.lineTo(19,-27);ctx.quadraticCurveTo(23,-26,20,-10);ctx.bezierCurveTo(39,23,-15,33,-23,8);shape('#566271');ellipse(-7,2,2.2,3,'#f7dc87');ellipse(7,2,2.2,3,'#f7dc87');ellipse(0,7,2,1.5,'#f7aaa3');line([[-15,7],[-23,5]],'#e0d2c8',1.3);line([[15,7],[24,5]],'#e0d2c8',1.3)}
+ else if(i===2){ctx.beginPath();ctx.moveTo(9,-24);ctx.bezierCurveTo(-14,-30,-31,-10,-24,9);ctx.bezierCurveTo(-17,32,13,31,25,8);ctx.bezierCurveTo(9,16,-4,2,1,-11);ctx.quadraticCurveTo(4,-19,9,-24);shape('#ffe791',true);ctx.save();ctx.translate(-10,5);ctx.scale(.69,.69);face(0,true);ctx.restore();star(15,-15,5,'#e59057')}
+ else{ctx.beginPath();ctx.moveTo(-25,9);ctx.bezierCurveTo(-27,-8,-16,-22,-3,-22);ctx.bezierCurveTo(15,-26,29,-7,25,10);ctx.bezierCurveTo(20,25,-21,26,-25,9);shape('#f7aaa6');ctx.beginPath();ctx.moveTo(-10,-19);ctx.quadraticCurveTo(-2,-32,4,-21);ctx.quadraticCurveTo(14,-27,13,-18);ctx.quadraticCurveTo(3,-13,-10,-19);shape('#719b7d');face(1)}
+ ctx.restore()
+}
+function claw(y,closed){ctx.lineCap='round';line([[CENTER,48],[CENTER,y-9]],'#496166',4);rr(CENTER-12,y-11,24,15,6,'#e69b64',true);
+ for(const s of [-1,1]){const points=[[CENTER+s*7,y],[CENTER+s*(closed?15:25),y+13],[CENTER+s*(closed?8:21),y+24]];line(points,'#37565b',6);line(points,'#e5eadb',2.4)}}
+function cabinet(){ctx.fillStyle='#faeacb';ctx.fillRect(0,0,W,H);
+ for(let i=0;i<24;i++){ctx.fillStyle=i%2?'#efb5a0':'#ffdda6';ctx.fillRect(i*18,0,18,9);ctx.beginPath();ctx.arc(i*18+9,9,9,0,Math.PI);ctx.fill()}
+ const gl=ctx.createLinearGradient(0,22,0,248);gl.addColorStop(0,'#faeacb');gl.addColorStop(1,'#f1cdba');ctx.fillStyle=gl;ctx.fillRect(0,22,W,227);
+ for(const [x,y,r] of [[29,49,4],[98,105,2.5],[359,72,4],[292,126,3],[56,133,2],[399,160,2]])star(x,y,r,'#d99e72');
+ ctx.save();ctx.fillStyle='#e1b49f';ctx.font='bold 54px Georgia';ctx.textAlign='center';ctx.globalAlpha=.39;ctx.fillText('MOON  MARKET',210,113);ctx.restore();
+ line([[0,40],[420,40]],'#758c83',3);rr(191,33,38,15,5,'#78968a',true);
+ rr(-12,253,444,27,12,'#60847d',true);line([[0,259],[420,259]],'#cbe1bc',2);for(let i=-2;i<28;i++){const x=i*20+mod(offset,20);line([[x,270],[x+4,266]],'#a7c8ad',2)}
+ ctx.fillStyle='#f8dfba';ctx.fillRect(0,281,W,49);ctx.fillStyle='#754f43';ctx.textAlign='left';ctx.font='bold 13px system-ui';ctx.fillText('夜 市 玩 具 攤',15,310);ctx.textAlign='right';ctx.fillText(speed()>0?'輸送帶  →':'←  輸送帶',405,310);
+}
+function draw(){ctx.setTransform(2,0,0,2,0,0);ctx.clearRect(0,0,W,H);cabinet();let y=61;
+ if(phase==='drop')y=61+(214-61)*Math.min(time/LAND,1);
+ if(phase==='lift')y=214-(214-61)*Math.min(time/.59,1);
+ if(showGuide){const gx=CENTER-speed()*LAND;ctx.save();ctx.setLineDash([3,5]);line([[gx,158],[gx,251]],'#37776e',2);ctx.restore();rr(gx-29,145,58,18,9,'#f8f5de');ctx.font='bold 11px system-ui';ctx.textAlign='center';ctx.fillStyle='#2c675d';ctx.fillText('出手線',gx,158)}
+ for(let i=0;i<4;i++){if(hidden.has(i)||(phase==='lift'&&caught===i))continue;const x=at(i);ellipse(x,246,23,4,'#c8a892');const wobble=.035*Math.sin((offset+i*35)/17);plush(i,x,224+Math.sin((offset+i*37)/19)*1.3,1,wobble)}
+ if(phase==='lift'&&caught>=0){plush(caught,CENTER,y+16,1,.05*Math.sin(time*10));for(let k=0;k<3;k++){star(CENTER+(k-1)*32,y+8-k*7,3+2*time,'#dc904a')}}
+ claw(y,phase==='lift');if(phase==='end'){ctx.fillStyle='rgba(34,58,63,.78)';ctx.fillRect(0,0,W,281);ctx.textAlign='center';ctx.fillStyle='#fff1c8';ctx.font='bold 27px system-ui';ctx.fillText('今晚帶回 '+score+' 分',210,130);ctx.font='16px system-ui';ctx.fillText('再給月亮一次機會？',210,165)}}
+function status(lineText){el('coins').textContent='代幣 '+(5-playCount-(phase==='drop'||phase==='lift'?1:0))+' / 5';el('score').textContent=score+' 分';el('best').textContent='最高 '+best;if(lineText)el('note').textContent=lineText;el('drop').disabled=phase==='drop'||phase==='lift';el('drop').textContent=phase==='end'?'再玩五枚 · AGAIN':phase==='ready'?'下爪！ · DROP':'爪子出動中…'}
+function tick(dt){if(phase!=='end')offset=mod(offset+speed()*dt,LOOP);time+=dt;
+ if(phase==='drop'&&time+1e-9>=LAND){const over=time-LAND;const landingOffset=offset-speed()*over;let dist=Infinity,nearest=Infinity,signed=0;caught=-1;for(let i=0;i<4;i++){if(hidden.has(i))continue;const x=mod(i*SPACING+landingOffset-LEFT,LOOP)+LEFT;const d=Math.abs(x-CENTER);if(d<nearest){nearest=d;signed=(x-CENTER)*Math.sign(speed())}if(d<=TOL&&d<dist){dist=d;caught=i}}
+ phase='lift';time=Math.max(0,over);if(caught>=0){combo++;const points=prizes[caught]+(combo>=2?1:0);score+=points;lastResult=(drawing&&caught===0?'你的塗鴉':names[caught])+' 入袋！＋'+points+(combo>=2?'，連夾加分！':' 分');soundFx(true)}else{combo=0;lastResult=signed>0?'差一點！娃娃已經走過頭，下次早一點。':'夾到空氣了。下次讓娃娃再靠近一點。';soundFx(false)}status(lastResult)}
+ if(phase==='lift'&&time>=.69){if(caught>=0)hidden.add(caught);playCount++;time=0;caught=-1;if(hidden.size===4)hidden.clear();if(playCount>=5){phase='end';best=Math.max(score,best);try{localStorage.setItem('pup-claw-best-v1',String(best))}catch{}status(lastResult+'　這輪 '+score+' 分。')}else{phase='ready';status(lastResult+(playCount===2?'　注意，輸送帶反向囉！':''))}}
+}
+function frame(ts){if(clock!==null)tick(Math.min((ts-clock)/1000,.06));clock=ts;draw();requestAnimationFrame(frame)}document.addEventListener('visibilitychange',()=>clock=null);
+function act(){if(phase==='end'){playCount=0;score=0;combo=0;offset=0;hidden.clear();phase='ready';time=0;caught=-1;status('五枚代幣補好了。看看今晚誰想跟你回家。');return}if(phase!=='ready')return;if(withSound&&context?.state==='suspended')context.resume().catch(()=>{});phase='drop';time=0;status('爪子下去囉…')}
+function soundFx(win){if(!withSound||!context)return;const t=context.currentTime;for(const [i,f] of (win?[880,1320]:[220]).entries()){const o=context.createOscillator(),a=context.createGain();o.type='sine';o.frequency.value=f;a.gain.setValueAtTime(0,t+i*.055);a.gain.linearRampToValueAtTime(.045,t+.007+i*.055);a.gain.exponentialRampToValueAtTime(.0001,t+.13+i*.055);o.connect(a);a.connect(context.destination);o.start(t+i*.055);o.stop(t+.15+i*.055)}}
+el('drop').onclick=act;canvas.onpointerdown=act;document.addEventListener('keydown',e=>{if(e.code==='Space'&&!e.repeat&&[document.body,canvas].includes(document.activeElement)){e.preventDefault();act()}});
+el('guide').onclick=()=>{showGuide=!showGuide;el('guide').setAttribute('aria-pressed',String(showGuide));el('guide').textContent=showGuide?'隱藏出手線':'顯示出手線'};
+el('sound').onclick=()=>{if(!context){try{context=new(window.AudioContext||window.webkitAudioContext)()}catch{return}}withSound=!withSound;el('sound').setAttribute('aria-pressed',String(withSound));el('sound').textContent=withSound?'音效：開':'音效：關';if(withSound){context.resume().then(()=>soundFx(true)).catch(()=>{})}};
+el('upload').onchange=e=>{const f=e.target.files[0];if(!f)return;if(f.size>8*1024*1024){status('請選一張 8 MB 以內的小圖。');return}const url=URL.createObjectURL(f),im=new Image();im.onload=()=>{drawing=im;URL.revokeObjectURL(url);status('你的塗鴉上機了！下一輪也會留在布丁的位置。')};im.onerror=()=>{URL.revokeObjectURL(url);status('這張圖讀不到，可以換一張 PNG 或 JPG。')};im.src=url};
+status();requestAnimationFrame(frame);
+</script></html>
